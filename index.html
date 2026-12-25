@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Redaksi Explainer — Konversi Artikel Berita ke Naskah Explainer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jost:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- TOPBAR BERSIH -->
+  <header class="topbar no-print">
+    <div class="brand-wrap">
+      <div class="brand-mark">RE</div>
+      <div>
+        <h1 class="brand-title">Redaksi Explainer — Lembar Hasil Naskah</h1>
+        <p class="brand-sub">Konversi 1–5 Artikel / Link Berita → Naskah Explainer Siap Pakai</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" id="btnCopyFullScript" class="btn btn-dark hidden">
+        Salin Naskah
+      </button>
+      <button type="button" id="btnPrintPdf" class="btn btn-outline hidden">
+        Cetak / PDF
+      </button>
+      <button type="button" id="btnOpenHistory" class="btn btn-outline">
+        Riwayat (<span id="historyCount">0</span>)
+      </button>
+      <button type="button" id="btnOpenSettings" class="btn btn-outline">
+        <span id="apiStatusDot" class="status-dot offline"></span>
+        <span id="apiStatusText">Kunci AI Gratis</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- WORKSPACE 2 KOLOM: INPUT RINGKAS (KIRI) & LEMBAR KERTAS NASKAH (KANAN) -->
+  <main class="studio-layout">
+    <!-- KOLOM KIRI: INPUT 1-5 ARTIKEL (LINK / 1 KOTAK TEKS) -->
+    <aside class="input-sidebar no-print">
+      <div class="sidebar-card">
+        <div class="card-head-row">
+          <h2 class="card-title">Modal Artikel (1–5 Berita)</h2>
+          <div class="counter-pills">
+            <span id="badgeArticleCount" class="mini-pill">1 / 5 Artikel</span>
+            <span id="badgeTotalInputWords" class="mini-pill">0 Kata</span>
+          </div>
+        </div>
+        <p class="helper-text">
+          Tarik otomatis dari link portal berita (IDN Times, Kompas, Detik, dll.) atau tempel langsung judul beserta isi beritanya dalam satu kotak.
+        </p>
+
+        <div id="articlesContainer" class="articles-list"></div>
+
+        <div class="slot-actions-bar">
+          <button type="button" id="btnAddArticle" class="btn btn-dashed-light">
+            + Tambah Artikel (Maks. 5)
+          </button>
+          <button type="button" id="btnClearArticles" class="btn btn-text-muted">
+            Kosongkan
+          </button>
+        </div>
+
+        <hr class="clean-divider" />
+
+        <div class="settings-compact">
+          <div class="field-row-2">
+            <div class="field-group">
+              <label for="selectPrimaryChannel">Kanal Berita</label>
+              <select id="selectPrimaryChannel"></select>
+            </div>
+            <div class="field-group">
+              <label for="selectFormat">Target Durasi</label>
+              <select id="selectFormat"></select>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="selectProductionStyle">Konsep Visual</label>
+            <select id="selectProductionStyle"></select>
+          </div>
+
+          <div class="field-group">
+            <label>Fokus Pemicu Interaksi</label>
+            <div id="signalsContainer" class="signal-chips-row"></div>
+          </div>
+        </div>
+
+        <div class="action-buttons-stack">
+          <button type="button" id="btnConvertApi" class="btn btn-dark btn-block">
+            <span id="btnConvertApiLabel">Buat Naskah Explainer</span>
+          </button>
+          <button type="button" id="btnOpenZeroApi" class="btn btn-outline btn-block">
+            Mode Tanpa API (Rakit Prompt &amp; Render)
+          </button>
+        </div>
+
+        <div id="progressBanner" class="status-banner hidden"></div>
+      </div>
+    </aside>
+
+    <!-- KOLOM KANAN: LEMBAR HASIL NASKAH 1 KERTAS BERSIH (PERSIS DUMMY FUTURA) -->
+    <section class="sheet-area">
+      <div id="outputEmptyState" class="sheet-paper empty-paper no-print">
+        <h3>Lembar Hasil Naskah Siap Digunakan</h3>
+        <p>
+          Masukkan link portal berita (seperti IDN Times) lalu klik <strong>Ambil Berita</strong>, atau tempel langsung judul &amp; isi artikel di sebelah kiri, kemudian klik <strong>Buat Naskah Explainer</strong>.
+        </p>
+      </div>
+
+      <article id="outputSheetPaper" class="sheet-paper hidden">
+        <!-- BLOK METADATA ATAS -->
+        <div class="meta-table">
+          <div class="meta-row">
+            <div class="meta-label">Judul Video:</div>
+            <div id="metaJudulVideo" class="meta-value meta-value-bold editable" contenteditable="true"></div>
+          </div>
+          <div class="meta-row">
+            <div class="meta-label">Format:</div>
+            <div id="metaFormat" class="meta-value editable" contenteditable="true"></div>
+          </div>
+          <div class="meta-row">
+            <div class="meta-label">Durasi:</div>
+            <div id="metaDurasi" class="meta-value editable" contenteditable="true"></div>
+          </div>
+          <div class="meta-row">
+            <div class="meta-label">Gaya:</div>
+            <div id="metaGaya" class="meta-value editable" contenteditable="true"></div>
+          </div>
+        </div>
+
+        <hr class="sheet-divider" />
+
+        <!-- RANGKAIAN SEGMEN [00:00 - ...] DENGAN NARASI DI PALING ATAS -->
+        <div id="segmentsContainer" class="segments-container"></div>
+
+        <hr class="sheet-divider-strong" />
+
+        <!-- BAGIAN BAWAH BERSIH: HANYA JUDUL & CAPTION -->
+        <div class="bottom-extras">
+          <div class="bullet-block">
+            <div class="bullet-line">
+              <span class="bullet-dot">•</span>
+              <span class="bullet-key">Judul:</span>
+            </div>
+            <ul id="titlesList" class="sub-bullets-blue"></ul>
+          </div>
+
+          <div class="bullet-block" style="margin-top:14px;">
+            <div class="bullet-line">
+              <span class="bullet-dot">•</span>
+              <span class="bullet-key">Caption:</span>
+              <button type="button" id="btnCopyCaptionOnly" class="btn-inline-copy no-print">
+                Salin Caption
+              </button>
+            </div>
+            <div id="captionContent" class="caption-body editable" contenteditable="true"></div>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <!-- MODAL PENGATURAN KUNCI AI GRATIS -->
+  <div id="modalSettings" class="modal-backdrop hidden no-print">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Pengaturan Kunci AI Gratis (Google AI Studio)</h3>
+        <button type="button" class="modal-close" data-close="modalSettings">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="callout-box">
+          <strong>Ambil Gemini API Key Gratis dalam 30 Detik:</strong>
+          <ol>
+            <li>Buka <strong>aistudio.google.com/apikey</strong> dengan akun Google Anda.</li>
+            <li>Klik <strong>Create API Key</strong>, lalu tempel kuncinya di bawah ini (tersimpan aman hanya di browser perangkat Anda).</li>
+          </ol>
+        </div>
+
+        <div class="field-group">
+          <label for="inputApiKey">Gemini API Key</label>
+          <input type="password" id="inputApiKey" placeholder="AIzaSy..." autocomplete="off" />
+        </div>
+
+        <div class="field-group">
+          <label for="inputModelName">Model Gemini Aktif</label>
+          <select id="inputModelName">
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Rekomendasi Utama Google AI Studio)</option>
+            <option value="gemini-4-hydrogen">gemini-4-hydrogen (Cepat &amp; Tajam)</option>
+            <option value="gemini-helium">gemini-helium (Efisien &amp; Cepat)</option>
+            <option value="gemini-flash-latest">gemini-flash-latest (Alias Otomatis Terbaru)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btnRemoveKey" class="btn btn-text-danger">Hapus Kunci</button>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-outline" data-close="modalSettings">Tutup</button>
+          <button type="button" id="btnSaveSettings" class="btn btn-dark">Simpan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL MODE TANPA API -->
+  <div id="modalZeroApi" class="modal-backdrop hidden no-print">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>Mode Tanpa API — Rakit Prompt &amp; Render Gratis</h3>
+        <button type="button" class="modal-close" data-close="modalZeroApi">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="zero-block">
+          <div class="card-head-row">
+            <strong>Langkah 1: Salin Paket Prompt Ini → Tempel ke Chat AI (Antigravity / Gemini / ChatGPT)</strong>
+            <button type="button" id="btnCopyCompiledPrompt" class="btn btn-dark btn-sm">
+              Salin Prompt
+            </button>
+          </div>
+          <textarea id="textareaCompiledPrompt" rows="7" readonly class="mono-textarea"></textarea>
+        </div>
+
+        <div class="zero-block">
+          <strong>Langkah 2: Tempel Balik Balasan JSON dari AI di Sini → Klik Render</strong>
+          <textarea
+            id="textareaPasteJsonResult"
+            rows="8"
+            class="mono-textarea"
+            placeholder='Tempel hasil JSON mulai dari tanda "{" hingga "}"...'
+          ></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-outline" data-close="modalZeroApi">Batal</button>
+          <button type="button" id="btnRenderZeroApi" class="btn btn-dark">
+            Render Lembar Naskah
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL RIWAYAT NASKAH -->
+  <div id="modalHistory" class="modal-backdrop hidden no-print">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>Riwayat Naskah (Tersimpan di Browser)</h3>
+        <button type="button" class="modal-close" data-close="modalHistory">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="historyListContainer"></div>
+      </div>
+      <div class="modal-footer">
+        <span></span>
+        <button type="button" class="btn btn-outline" data-close="modalHistory">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toastNotification" class="toast hidden no-print"></div>
+
+  <script src="js/url-extractor.js"></script>
+  <script src="js/editorial-rules.js"></script>
+  <script src="js/ai-engine.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
