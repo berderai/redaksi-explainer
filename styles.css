@@ -77,17 +77,22 @@ body {
   gap: 12px;
 }
 
-.brand-mark {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  background: var(--text-dark);
-  color: #fff;
-  font-weight: 700;
-  font-size: 15px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.brand-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+}
+
+.empty-hero-icon {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 14px;
+  display: block;
+  filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.14));
 }
 
 .brand-title {
@@ -753,5 +758,26 @@ body {
   }
   .segment-item {
     page-break-inside: avoid;
+  }
+
+  /* MODE CETAK KHUSUS NARASI SAJA (Untuk Rekaman Suara / Host Bacaan) */
+  body.print-narasi-only .bullet-block,
+  body.print-narasi-only .sheet-divider-strong,
+  body.print-narasi-only .bottom-extras,
+  body.print-narasi-only .meta-row-format,
+  body.print-narasi-only .meta-row-gaya {
+    display: none !important;
+  }
+
+  body.print-narasi-only .narasi-box {
+    background: #fff !important;
+    border: 1px solid #cbd5e1 !important;
+    font-size: 16.5px !important;
+    line-height: 1.7 !important;
+    padding: 12px 15px !important;
+  }
+
+  body.print-narasi-only .segment-item {
+    margin-bottom: 16px !important;
   }
 }

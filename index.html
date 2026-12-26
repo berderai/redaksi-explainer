@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
   <title>Redaksi Explainer — Konversi Artikel Berita ke Naskah Explainer</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
+  <link rel="manifest" href="site.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jost:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet" />
@@ -13,7 +19,7 @@
   <!-- TOPBAR BERSIH -->
   <header class="topbar no-print">
     <div class="brand-wrap">
-      <div class="brand-mark">RE</div>
+      <img src="assets/icon-192.png" alt="Redaksi Explainer" class="brand-icon" />
       <div>
         <h1 class="brand-title">Redaksi Explainer — Lembar Hasil Naskah</h1>
         <p class="brand-sub">Konversi 1–5 Artikel / Link Berita → Naskah Explainer Siap Pakai</p>
@@ -24,8 +30,11 @@
       <button type="button" id="btnCopyFullScript" class="btn btn-dark hidden">
         Salin Naskah
       </button>
-      <button type="button" id="btnPrintPdf" class="btn btn-outline hidden">
-        Cetak / PDF
+      <button type="button" id="btnPrintFull" class="btn btn-outline hidden">
+        Cetak Naskah Lengkap
+      </button>
+      <button type="button" id="btnPrintNarasi" class="btn btn-outline hidden">
+        Cetak Narasi Saja
       </button>
       <button type="button" id="btnOpenHistory" class="btn btn-outline">
         Riwayat (<span id="historyCount">0</span>)
@@ -105,6 +114,7 @@
     <!-- KOLOM KANAN: LEMBAR HASIL NASKAH 1 KERTAS BERSIH (PERSIS DUMMY FUTURA) -->
     <section class="sheet-area">
       <div id="outputEmptyState" class="sheet-paper empty-paper no-print">
+        <img src="assets/icon-rounded-256.png" alt="Ikon Redaksi Explainer" class="empty-hero-icon" />
         <h3>Lembar Hasil Naskah Siap Digunakan</h3>
         <p>
           Masukkan link portal berita (seperti IDN Times) lalu klik <strong>Ambil Berita</strong>, atau tempel langsung judul &amp; isi artikel di sebelah kiri, kemudian klik <strong>Buat Naskah Explainer</strong>.
@@ -118,7 +128,7 @@
             <div class="meta-label">Judul Video:</div>
             <div id="metaJudulVideo" class="meta-value meta-value-bold editable" contenteditable="true"></div>
           </div>
-          <div class="meta-row">
+          <div class="meta-row meta-row-format">
             <div class="meta-label">Format:</div>
             <div id="metaFormat" class="meta-value editable" contenteditable="true"></div>
           </div>
@@ -126,7 +136,7 @@
             <div class="meta-label">Durasi:</div>
             <div id="metaDurasi" class="meta-value editable" contenteditable="true"></div>
           </div>
-          <div class="meta-row">
+          <div class="meta-row meta-row-gaya">
             <div class="meta-label">Gaya:</div>
             <div id="metaGaya" class="meta-value editable" contenteditable="true"></div>
           </div>
