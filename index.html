@@ -31,10 +31,10 @@
       <button type="button" id="btnPrintNarasi" class="btn btn-outline hidden">
         Cetak Narasi Saja
       </button>
-      <button type="button" id="btnOpenHistory" class="btn btn-outline">
+      <button type="button" id="btnOpenHistory" class="btn btn-outline" onclick="document.getElementById('modalHistory').classList.remove('hidden')">
         Riwayat (<span id="historyCount">0</span>)
       </button>
-      <button type="button" id="btnOpenSettings" class="btn btn-outline">
+      <button type="button" id="btnOpenSettings" class="btn btn-outline" onclick="document.getElementById('modalSettings').classList.remove('hidden')">
         <span id="apiStatusDot" class="status-dot offline"></span>
         <span id="apiStatusText">Kunci AI Gratis</span>
       </button>
@@ -314,10 +314,10 @@
   <!-- TOAST -->
   <div id="toastNotification" class="toast hidden no-print"></div>
 
-  <script src="js/url-extractor.js?v=20261227"></script>
-  <script src="js/editorial-rules.js?v=20261227"></script>
-  <script src="js/ai-engine.js?v=20261227"></script>
-  <script src="js/storage.js?v=20261227"></script>
-  <script src="js/app.js?v=20261227"></script>
+  <script src="js/url-extractor.js?v=20261227c"></script>
+  <script src="js/editorial-rules.js?v=20261227c"></script>
+  <script src="js/ai-engine.js?v=20261227c"></script>
+  <script src="js/storage.js?v=20261227c"></script>
+  <script src="js/app.js?v=20261227c"></script>
 </body>
 </html>
