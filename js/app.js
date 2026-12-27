@@ -29,23 +29,17 @@
     refreshApiStatusBadge();
     refreshHistoryCount();
 
-    const savedDraft = Storage.loadActiveDraft();
-    if (
-      savedDraft &&
-      Array.isArray(savedDraft.articles) &&
-      savedDraft.articles.length > 0
-    ) {
-      applyConfigToForm(savedDraft);
-    } else {
-      renderArticleSlots();
-      renderSignalChips();
-    }
+    // Selalu buka dalam keadaan awal yang bersih (1 / 5 Artikel, 0 Kata) saat pertama dibuka
+    state.articles = [{ url: "", rawText: "" }];
+    renderArticleSlots();
+    renderSignalChips();
   }
 
   function cacheDom() {
     const ids = [
       "btnCopyFullScript",
-      "btnPrintPdf",
+      "btnPrintFull",
+      "btnPrintNarasi",
       "btnOpenHistory",
       "btnOpenSettings",
       "historyCount",
@@ -175,7 +169,7 @@
       0
     );
     els.badgeArticleCount.textContent = `${state.articles.length} / ${MAX_ARTICLES} Artikel`;
-    els.badgeTotalInputWords.textContent = `${totalWords} Kata`;
+    els.badgeTotalInputWords.textContent = `Total ${totalWords} kata`;
     Storage.saveActiveDraft({
       articles: state.articles,
       primaryChannel: state.primaryChannel,
@@ -186,6 +180,43 @@
   }
 
   function bindEvents() {
+    // Ikat modal pengaturan, riwayat, dan tombol tutup paling awal agar selalu responsif
+    if (els.btnOpenSettings) {
+      els.btnOpenSettings.addEventListener("click", openSettingsModal);
+    }
+    if (els.btnSaveSettings) {
+      els.btnSaveSettings.addEventListener("click", () => {
+        Storage.saveSettings({
+          apiKey: els.inputApiKey.value,
+          model: els.inputModelName.value
+        });
+        refreshApiStatusBadge();
+        closeModal("modalSettings");
+        showToast("Kunci AI disimpan di browser Anda.");
+      });
+    }
+    if (els.btnRemoveKey) {
+      els.btnRemoveKey.addEventListener("click", () => {
+        els.inputApiKey.value = "";
+        Storage.saveSettings({ apiKey: "", model: els.inputModelName.value });
+        refreshApiStatusBadge();
+        showToast("Kunci AI dihapus.");
+      });
+    }
+    if (els.btnOpenHistory) {
+      els.btnOpenHistory.addEventListener("click", openHistoryModal);
+    }
+    document.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        closeModal(btn.getAttribute("data-close"))
+      );
+    });
+    document.querySelectorAll(".modal-backdrop").forEach((bd) => {
+      bd.addEventListener("click", (e) => {
+        if (e.target === bd) bd.classList.add("hidden");
+      });
+    });
+
     // Input URL & 1 kotak teks artikel
     els.articlesContainer.addEventListener("input", (e) => {
       const idx = Number(e.target.getAttribute("data-idx"));
@@ -270,7 +301,7 @@
         state.signals = state.signals.filter((s) => s !== "otomatis");
         if (state.signals.includes(sig)) {
           state.signals = state.signals.filter((s) => s !== sig);
-        } else if (state.signals.length < 3) {
+        } else if (state.signals.length < 4) {
           state.signals.push(sig);
         }
         if (state.signals.length === 0) state.signals = ["otomatis"];
@@ -288,47 +319,36 @@
     });
     els.btnRenderZeroApi.addEventListener("click", handleRenderZeroApi);
 
-    // Salin & Cetak
-    els.btnCopyFullScript.addEventListener("click", copyFullSheetText);
-    els.btnCopyCaptionOnly.addEventListener("click", () => {
-      copyToClipboard(els.captionContent.innerText.trim());
-      showToast("Caption lengkap berhasil disalin!");
+    // Salin & Cetak (Lengkap maupun Narasi Saja — dengan pengaman null-safe)
+    if (els.btnCopyFullScript) {
+      els.btnCopyFullScript.addEventListener("click", copyFullSheetText);
+    }
+    if (els.btnCopyCaptionOnly) {
+      els.btnCopyCaptionOnly.addEventListener("click", () => {
+        copyToClipboard(els.captionContent.innerText.trim());
+        showToast("Caption lengkap berhasil disalin!");
+      });
+    }
+    if (els.btnPrintFull) {
+      els.btnPrintFull.addEventListener("click", () => {
+        document.body.classList.remove("print-narasi-only");
+        window.print();
+      });
+    }
+    if (els.btnPrintNarasi) {
+      els.btnPrintNarasi.addEventListener("click", () => {
+        document.body.classList.add("print-narasi-only");
+        window.print();
+      });
+    }
+    window.addEventListener("afterprint", () => {
+      document.body.classList.remove("print-narasi-only");
     });
-    els.btnPrintPdf.addEventListener("click", () => window.print());
 
     // Sinkronisasi edit langsung pada lembar kertas hasil
-    els.outputSheetPaper.addEventListener("input", syncSheetEditsToState);
-
-    // Modals
-    els.btnOpenSettings.addEventListener("click", openSettingsModal);
-    els.btnSaveSettings.addEventListener("click", () => {
-      Storage.saveSettings({
-        apiKey: els.inputApiKey.value,
-        model: els.inputModelName.value
-      });
-      refreshApiStatusBadge();
-      closeModal("modalSettings");
-      showToast("Kunci AI disimpan di browser Anda.");
-    });
-    els.btnRemoveKey.addEventListener("click", () => {
-      els.inputApiKey.value = "";
-      Storage.saveSettings({ apiKey: "", model: els.inputModelName.value });
-      refreshApiStatusBadge();
-      showToast("Kunci AI dihapus.");
-    });
-
-    els.btnOpenHistory.addEventListener("click", openHistoryModal);
-
-    document.querySelectorAll("[data-close]").forEach((btn) => {
-      btn.addEventListener("click", () =>
-        closeModal(btn.getAttribute("data-close"))
-      );
-    });
-    document.querySelectorAll(".modal-backdrop").forEach((bd) => {
-      bd.addEventListener("click", (e) => {
-        if (e.target === bd) bd.classList.add("hidden");
-      });
-    });
+    if (els.outputSheetPaper) {
+      els.outputSheetPaper.addEventListener("input", syncSheetEditsToState);
+    }
   }
 
   async function handleFetchNewsUrl(idx, btnEl) {
@@ -482,7 +502,8 @@
     els.outputEmptyState.classList.add("hidden");
     els.outputSheetPaper.classList.remove("hidden");
     els.btnCopyFullScript.classList.remove("hidden");
-    els.btnPrintPdf.classList.remove("hidden");
+    els.btnPrintFull.classList.remove("hidden");
+    els.btnPrintNarasi.classList.remove("hidden");
 
     els.metaJudulVideo.textContent = result.meta.judulVideo;
     els.metaFormat.textContent = result.meta.format;
@@ -691,25 +712,31 @@
   async function openSettingsModal() {
     const s = Storage.loadSettings();
     els.inputApiKey.value = s.apiKey || "";
-    if (s.apiKey && Engine.discoverAvailableModels) {
-      const liveModels = await Engine.discoverAvailableModels(s.apiKey);
-      if (Array.isArray(liveModels) && liveModels.length > 0) {
-        els.inputModelName.innerHTML = liveModels
-          .map(
-            (m) =>
-              `<option value="${escapeAttr(m)}">${escapeHtml(m)}${
-                m === "gemini-3.5-flash-lite" ? " (Rekomendasi)" : ""
-              }</option>`
-          )
-          .join("");
-      }
-    }
     els.inputModelName.value =
       s.model || Storage.DEFAULT_MODEL || "gemini-3.5-flash-lite";
-    if (!els.inputModelName.value && els.inputModelName.options.length > 0) {
-      els.inputModelName.selectedIndex = 0;
-    }
+    // Buka jendela modal seketika (0ms) sebelum memanggil jaringan agar tidak pernah terasa macet
     els.modalSettings.classList.remove("hidden");
+
+    if (s.apiKey && Engine.discoverAvailableModels) {
+      try {
+        const liveModels = await Engine.discoverAvailableModels(s.apiKey);
+        if (Array.isArray(liveModels) && liveModels.length > 0) {
+          els.inputModelName.innerHTML = liveModels
+            .map(
+              (m) =>
+                `<option value="${escapeAttr(m)}">${escapeHtml(m)}${
+                  m === "gemini-3.5-flash-lite" ? " (Rekomendasi)" : ""
+                }</option>`
+            )
+            .join("");
+        }
+        els.inputModelName.value =
+          s.model || Storage.DEFAULT_MODEL || "gemini-3.5-flash-lite";
+        if (!els.inputModelName.value && els.inputModelName.options.length > 0) {
+          els.inputModelName.selectedIndex = 0;
+        }
+      } catch (_) {}
+    }
   }
 
   function refreshApiStatusBadge() {

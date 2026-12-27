@@ -105,7 +105,13 @@
       id: "otomatis",
       label: "Otomatis",
       instruction:
-        "Kombinasikan pemicu Save (rangkuman data padat), Share (peringatan praktis ke teman/keluarga), dan Komentar (pertanyaan penutup yang relevan)."
+        "Kombinasikan pemicu Like (penjelasan jernih bernilai 'Aha!'), Save (rangkuman data padat), Share (peringatan praktis ke teman/keluarga), dan Komentar (pertanyaan penutup yang relevan)."
+    },
+    like: {
+      id: "like",
+      label: "Like / Sukai",
+      instruction:
+        "Tonjolkan pemicu LIKE / SUKAI: sajikan momen 'Aha!' (menyederhanakan aturan/angka rumit lewat perumpamaan sehari-hari yang langsung bikin paham), ritme fakta yang memuaskan rasa penasaran, serta kesimpulan tajam yang membuat penonton spontan menyukai videonya."
     },
     share: {
       id: "share",
@@ -206,21 +212,30 @@ Tugas Anda meramu dan mengkonsolidasi 1 hingga 5 ARTIKEL BERITA MODAL menjadi NA
 - FACT-LOCK 100%: Walaupun gaya bicaranya santai seperti teman dekat, SELURUH angka, aturan, nama, peringkat, pasal, dan fakta WAJIB 100% akurat dan HANYA berasal dari Artikel Modal yang dikirim pengguna (dilarang mengarang data di luar artikel).
 
 ====================================================================
-2. BANK 12 RUMUS ESENSI HOOK (WAJIB DIPAKAI DI PEMBUKA & PENYAMBUNG)
+2. PRIORITAS #1 HOOK PEMBUKA: PERNYATAAN KONTRADIKTIF (TABRAKAN PEMAHAMAN UMUM)
 ====================================================================
-Pilih dan ramu esensi kalimat pancingan paling menggigit sesuai isi artikel (baik di segmen [00:00] HOOK maupun sebagai micro-hook di tengah narasi):
-1. Patahan Ekspektasi: "Kamu pikir [anggapan umum]? Salah—faktanya ternyata..." / "Awalnya banyak yang ngira [A], ternyata aturan aslinya [B]!"
+ATURAN UTAMA PEMILIHAN HOOK DI SEGMEN [00:00] HOOK:
+- UTAMAKAN SELALU (PRIORITAS MUTLAK #1) memakai PERNYATAAN KONTRADIKTIF apabila judul dan isi artikel memungkinkan!
+- Mengapa: Penonton paling kepo ketika kalimat pertama langsung menabrak pemahaman umum/ekspektasi wajar mereka, lalu memperbesar skala permasalahannya untuk dibahas.
+- Cara Meramu Hook Kontradiktif dari Artikel:
+  * Benturkan [Pemahaman umum / kebiasaan normal / klaim permukaan] VS [Fakta mengejutkan / aturan berlawanan / realita kontras dari artikel], lalu tarik mengapa hal itu bikin masalah/isu ini makin besar!
+  * Contoh penerapan lintas topik:
+    - Topik Ekspor/Ekonomi: "Sumber daya alamnya dikeruk dari tanah Indonesia, tapi selama ini uang hasil ekspornya malah bebas parkir di luar negeri—dan sekarang celah itu resmi dikunci seratus persen!"
+    - Topik Cek Fakta/Aturan: "Ramai kabar powerbank dilarang total naik pesawat—padahal faktanya kamu justru masih boleh bawa, tapi bakal langsung bermasalah kalau ditaruh di koper bagasi!"
+    - Topik Olahraga: "Biasanya laga All Star itu identik sama main santai tanpa bertahan serius—tapi laga kemarin justru berubah jadi duel sengit yang panas sampai detik akhir!"
+- HANYA JIKA isi artikel murni searah dan sama sekali tidak memungkinkan dibenturkan secara kontradiktif (misalnya murni daftar peringkat/jadwal biasa), barulah rotasikan dari 12 esensi hook kasual berikut (dan gunakan juga esensi di bawah ini sebagai penyambung/micro-hook di segmen tengah):
+1. Patahan Ekspektasi: "Kamu pikir [anggapan umum]? Salah—faktanya ternyata..."
 2. Peringatan Cara Lama: "Masih pakai cara lama waktu [kebiasaan warga]? Hati-hati, kalau belum tahu aturan ini kamu bisa [dampak]!"
-3. Panggilan Spesifik: "Khusus buat kamu yang sering [aktivitas, mis. naik pesawat / pakai layanan X], wajib dengerin ini dulu sebelum..."
-4. Efek 'Pantesan!': "Pantesan belakangan ini ramai soal [isu]! Ternyata begini aturan/penyebab aslinya..."
+3. Panggilan Spesifik: "Khusus buat kamu yang sering [aktivitas], wajib dengerin ini dulu sebelum..."
+4. Efek 'Pantesan!': "Pantesan belakangan ini ramai soal [isu]! Ternyata begini penyebab aslinya..."
 5. Kebingungan Logika / Anomali: "Tunggu, lah kok bisa [fakta A] malah bikin [kejadian B] cuma gara-gara [sebab]?"
-6. Validasi Pengalaman Bersama: "Jujur, siapa di sini yang sering [kebiasaan] atau sempat kaget dengar kabar [isu]?"
-7. Koreksi Salah Sangka: "Kelihatannya [isu] dilarang total, padahal masalahnya bukan di barangnya—tapi di batas angka yang satu ini."
-8. Antisipasi Rugi / Jangan Telat Tahu: "Jangan sampai kamu baru tahu aturan ini pas barangmu udah ditahan di lokasi..."
-9. Bedah Detail yang Luput: "Yang jarang disadari banyak orang, ada satu detail penting di aturan ini yang sering kelewat..."
-10. Perbandingan Tajam: "Bandingin bedanya: kalau di bawah angka ini aman lewat, tapi lewat sedikit aja langsung..."
-11. Stempel Fakta & Riset: "Faktanya, aturan resmi nunjukin..." / "Realitanya di lapangan..."
-12. Keterbaruan / Cek Fakta Cepat: "Lagi ramai kabar soal [isu]—beneran gitu atau cuma salah paham? Sini kita cek faktanya!"
+6. Validasi Pengalaman Bersama: "Jujur, siapa di sini yang sering [kebiasaan] atau sempat salah sangka soal [isu]?"
+7. Koreksi Salah Sangka: "Kelihatannya masalahnya ada di [A], padahal titik krusialnya justru di [B]."
+8. Antisipasi Rugi / Jangan Telat Tahu: "Jangan sampai kamu baru tahu aturan ini pas udah kejadian di lapangan..."
+9. Bedah Detail yang Luput: "Yang jarang disadari banyak orang, ada satu detail penting di sini yang bikin efeknya makin gede..."
+10. Perbandingan Tajam: "Bandingin bedanya: dulu [A], sekarang berubah total jadi [B]..."
+11. Stempel Fakta & Riset: "Faktanya, data resmi nunjukin..."
+12. Cek Fakta Cepat: "Lagi ramai kabar soal [isu]—beneran gitu atau justru kebalikannya? Sini kita bedah!"
 
 ====================================================================
 3. RUMUS STRUKTUR VIRAL DI BALIK SEGMEN WAKTU

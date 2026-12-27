@@ -1,17 +1,25 @@
 /**
- * REDAKSI EXPLAINER STUDIO — PENARIK JUDUL & BADAN BERITA DARI LINK PORTAL (IDN TIMES, DLL)
- * Mendukung:
- * 1. Penambahan otomatis ?page=all (IDN Times, Kompas, Tribun) & ?single=1 (Detik, CNN, CNBC)
- *    agar berita multi-halaman terambil utuh dari awal sampai akhir.
- * 2. Jalur Server Lokal Python (/api/extract) bila dijalankan lewat Jalankan_Studio.bat (paling cepat & bebas CORS).
- * 3. Jalur Browser Murni (file:// atau hosting statis gratis) menggunakan Jina Reader + CORS Proxy HTML/JSON-LD/__NEXT_DATA__ Parser.
+ * NASKAH EXPLAINER STUDIO — PENARIK PRESISI 100% IDN TIMES & PORTAL BERITA
+ * Terverifikasi langsung terhadap DOM asli & Jina Markdown IDN Times:
+ * - Judul: h1[data-testid="title-article"] (atau Title: dari Jina Reader)
+ * - Body: #article-description p.article-text & #article-listicle (h2 poin bernomor & p.article-text)
+ * - Pada mode proxy Jina Reader (GitHub Pages):
+ *   * Mengunci titik awal tepat di paragraf dateline "<Kota>, IDN Times -"
+ *     (otomatis membuang 1. Home / 2. News / 3. World, tanggal, caption foto, dan kotak AI "Intinya Sih")
+ *   * Berhenti total sebelum "This article is written by...", "Share Article", "Curated For You", "Topics", "Dunia Lagi Banyak Cerita", dll.
+ *   * Membersihkan pola heading listicle khas IDN Times ("1. ## 1. Judul Poin" -> "1. Judul Poin")
+ *   * Membuang seluruh baris kartu link/iklan/kredit foto.
  */
 (function () {
   "use strict";
 
-  /**
-   * Menormalisasi URL portal berita Indonesia agar memuat seluruh halaman (page=all / single=1)
-   */
+  function normalizeSpaces(str) {
+    return String(str || "")
+      .replace(/[\u00a0\u2000-\u200b\u202f\u205f\u3000\ufeff]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
   function normalizeNewsUrl(rawUrl) {
     let u;
     try {
@@ -37,322 +45,304 @@
     return u.toString();
   }
 
-  /**
-   * Membersihkan baris gangguan khas portal berita ("Baca Juga:", iklan, kredit foto pendek, navigasi)
-   */
-  function cleanParagraphs(lines) {
-    const noisePatterns = [
-      /^baca\s+juga\s*:/i,
-      /^simak\s+juga\s*:/i,
-      /^lihat\s+juga\s*:/i,
-      /^artikel\s+terkait/i,
-      /^berita\s+terkait/i,
-      /^pilihan\s+editor/i,
-      /^advertisement$/i,
-      /^iklan$/i,
-      /^scroll\s+untuk\s+melanjutkan/i,
-      /^lanjutkan\s+membaca/i,
-      /^follow\s+whatsapp\s+channel/i,
-      /^ikuti\s+whatsapp/i,
-      /^share\s+ke\s+(facebook|twitter|whatsapp)/i
-    ];
-
-    const seen = new Set();
-    const result = [];
-
-    for (const rawLine of lines) {
-      const line = String(rawLine || "")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (!line || line.length < 3) continue;
-      if (noisePatterns.some((re) => re.test(line))) continue;
-      // Abaikan baris markdown link murni atau gambar markdown
-      if (/^!\[.*?\]\(.*?\)$/.test(line)) continue;
-      if (/^\[baca juga.*?\]\(.*?\)$/i.test(line)) continue;
-
-      const key = line.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      result.push(line);
-    }
-
-    return result;
+  function isIdnTimesUrl(urlStr) {
+    return /idntimes\.com/i.test(String(urlStr || ""));
   }
 
   /**
-   * Mengekstrak Judul & Badan Berita dari HTML mentah (khususnya IDN Times __NEXT_DATA__, JSON-LD, & <article>)
+   * Batas keras akhir badan artikel IDN Times (begitu menyentuh salah satu baris ini, BERHENTI TOTAL)
    */
-  function parseArticleFromHtml(htmlString, sourceUrl) {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(htmlString, "text/html");
+  function isEndOfArticleBoundary(text) {
+    const t = normalizeSpaces(text);
+    return /^(this\s+article\s+is\s+written\s+by\b|share\s+article\b|bagikan\s+artikel\b|curated\s+for\s+you\b|topics?\b|topik\b|tags?\b|editorial\s+team\b|editor\b|penulis\s*:|verified\s+writer\b|dunia\s+lagi\s+banyak\s+cerita\b|related\s+articles?\b|artikel\s+terkait\b|berita\s+terkini\b|berita\s+terkait\b|trending\s+in\b|trending\s+topics?\b|rekomendasi\b|tonton\s+lebih\s+seru\b|more\s+from\s+idn\b|follow\s+us\b|digital\s+media\b|komentar\b|©\s*\d{4})/i.test(
+      t
+    );
+  }
 
-    let title = "";
-    let bodyParagraphs = [];
+  function isJunkOrCaptionLine(line, knownTitle) {
+    const t = normalizeSpaces(line);
+    if (!t || t.length < 4) return true;
+    if (knownTitle && t.toLowerCase() === knownTitle.toLowerCase()) return true;
+    if (/https?:\/\/\S+|www\.\S+/i.test(t)) return true;
+    if (/^\d+\.?$/.test(t)) return true;
 
-    // 1. Cek JSON-LD (NewsArticle / Article)
-    const ldScripts = doc.querySelectorAll('script[type="application/ld+json"]');
-    ldScripts.forEach((sc) => {
-      try {
-        const parsed = JSON.parse(sc.textContent || "{}");
-        const items = Array.isArray(parsed)
-          ? parsed
-          : parsed["@graph"] && Array.isArray(parsed["@graph"])
-          ? parsed["@graph"]
-          : [parsed];
-        items.forEach((it) => {
-          const t = String(it["@type"] || "");
-          if (/Article|NewsArticle|ReportageNewsArticle/i.test(t)) {
-            if (!title && it.headline) title = String(it.headline).trim();
-            if (it.articleBody && String(it.articleBody).trim().length > 180) {
-              const splitBody = String(it.articleBody)
-                .split(/\n+/)
-                .map((s) => s.trim())
-                .filter(Boolean);
-              if (splitBody.length > bodyParagraphs.length) {
-                bodyParagraphs = splitBody;
-              }
-            }
-          }
-        });
-      } catch (_) {
-        // Lewati JSON-LD yang rusak
-      }
-    });
+    const junkPatterns = [
+      /^home\s*[>»\/]/i,
+      /^for\s+you$/i,
+      /^intinya\s+sih$/i,
+      /this\s+section\s+summary\s+was\s+ai-assisted/i,
+      /this\s+article\s+is\s+written\s+by/i,
+      /take\s+a\s+deeper\s+read\b/i,
+      /\bread\s+article$/i,
+      /^(?:baca|simak|lihat|cek|intip)\s+juga\b/i,
+      /^baca\s+artikel\s+idn\s+times\s+lainnya/i,
+      /^\d{1,2}\s+[a-zA-Z]+\s+\d{4}\s*,?\s*\d{1,2}[:.]\d{2}\s*(wib|wita|wit)?$/i,
+      /^\d+\s+min\s+read$/i,
+      /^(news|channel|add us on google|install|masuk\/daftar|daftar|see more)$/i,
+      /^advertisement\b/i,
+      /^iklan$/i,
+      /^(?:sumber|kredit|keterangan)\s*(?:foto|video|gambar|ilustrasi|data)?\s*[:\-]/i,
+      // Kredit foto/video di ujung baris seperti "(IDN Times/Sandy Firdaus)", "(unsplash.com/Akbar Nemati)", "(pexels.com/...)", "(commons.wikimedia.org/...)"
+      /\((?:idn\s*times|antara|dok\.?|istimewa|foto|sumber|instagram|twitter|x\.com|tiktok|youtube|reuters|ap\s*photo|afp|getty|freepik|unsplash(?:\.com)?|pexels(?:\.com)?|commons\.wikimedia\.org|shutterstock)[^)]*\)\s*\.?$/i,
+      /microdrama\s+korea|ada\s+episode\s+gratis\s+tiap\s+hari|download\s+sekarang/i
+    ];
 
-    // 2. Cek __NEXT_DATA__ (Digunakan oleh IDN Times modern & portal berbasis Next.js)
-    const nextScript = doc.getElementById("__NEXT_DATA__");
-    if (nextScript) {
-      try {
-        const nextJson = JSON.parse(nextScript.textContent || "{}");
-        const extracted = huntNextDataArticle(nextJson);
-        if (!title && extracted.title) title = extracted.title;
-        if (
-          extracted.paragraphs.length > 0 &&
-          extracted.paragraphs.join(" ").length > bodyParagraphs.join(" ").length
-        ) {
-          bodyParagraphs = extracted.paragraphs;
+    return junkPatterns.some((re) => re.test(t));
+  }
+
+  function cleanAndDeduplicate(blocks, knownTitle) {
+    const seen = new Set();
+    const filtered = [];
+
+    for (const item of blocks) {
+      const text = normalizeSpaces(String(item.text || "").replace(/\*{1,3}/g, ""));
+      if (isJunkOrCaptionLine(text, knownTitle)) continue;
+
+      const key = text.toLowerCase();
+      if (seen.has(key)) continue;
+
+      if (item.type === "subhead") {
+        if (/^\d+\.\s+\S+/.test(text)) {
+          seen.add(key);
+          filtered.push({ type: "subhead", text });
         }
-      } catch (_) {
-        // Lewati bila bukan JSON standar
+      } else if (text.length >= 30 && text.split(/\s+/).length >= 5) {
+        seen.add(key);
+        filtered.push({ type: "para", text });
       }
     }
 
-    // 3. Judul fallback dari H1 atau OpenGraph
-    if (!title) {
-      const h1 = doc.querySelector("h1");
-      const ogTitle = doc.querySelector('meta[property="og:title"]');
-      title =
-        (h1 && h1.textContent.trim()) ||
-        (ogTitle && (ogTitle.getAttribute("content") || "").trim()) ||
-        (doc.title || "").replace(/\s*[\|\-]\s*IDN Times.*$/i, "").trim();
+    const out = [];
+    for (let i = 0; i < filtered.length; i++) {
+      if (filtered[i].type === "subhead") {
+        if (i + 1 < filtered.length && filtered[i + 1].type === "para") {
+          out.push(filtered[i].text);
+        }
+      } else {
+        out.push(filtered[i].text);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * 1. PARSER HTML ASLI IDN TIMES
+   */
+  function parseIdnTimesHtml(doc, sourceUrl) {
+    const h1Exact =
+      doc.querySelector('h1[data-testid="title-article"]') ||
+      doc.querySelector("article h1, main h1, h1");
+    const title = h1Exact
+      ? normalizeSpaces(h1Exact.textContent)
+          .replace(/\s*[\|\-]\s*IDN\s*Times.*$/i, "")
+          .trim()
+      : "";
+
+    const collected = [];
+    const exactNodes = doc.querySelectorAll(
+      "#article-description p.article-text, #article-listicle h2, #article-listicle p.article-text"
+    );
+
+    if (exactNodes.length > 0) {
+      exactNodes.forEach((el) => {
+        if (
+          el.closest(
+            'figure, figcaption, [id*="baca_juga"], [class*="ads"], [id*="IDN_"]'
+          )
+        ) {
+          return;
+        }
+        const txt = normalizeSpaces(el.textContent);
+        if (!txt) return;
+        if (el.tagName === "H2") {
+          if (/^\d+\.\s+\S+/.test(txt) && el.querySelectorAll("a").length === 0) {
+            collected.push({ type: "subhead", text: txt });
+          }
+        } else {
+          collected.push({ type: "para", text: txt });
+        }
+      });
+    } else {
+      doc.querySelectorAll("p.article-text").forEach((p) => {
+        const txt = normalizeSpaces(p.textContent);
+        if (txt) collected.push({ type: "para", text: txt });
+      });
     }
 
-    // 4. Ekstraksi DOM Artikel (mengambil subjudul poin IDN Times h2/h3 + paragraf p + list item)
-    const domParas = extractDomArticleParagraphs(doc, title);
-    if (domParas.join(" ").length > bodyParagraphs.join(" ").length) {
-      bodyParagraphs = domParas;
-    }
-
-    const cleanedBody = cleanParagraphs(bodyParagraphs);
-    if (!title && cleanedBody.length === 0) {
-      throw new Error("Konten artikel tidak ditemukan pada halaman tersebut.");
+    const cleanLines = cleanAndDeduplicate(collected, title);
+    if (!title && cleanLines.length === 0) {
+      throw new Error("Konten artikel IDN Times tidak ditemukan.");
     }
 
     return {
       title: title || "Judul Berita",
-      body: cleanedBody.join("\n\n"),
+      body: cleanLines.join("\n\n"),
       url: sourceUrl
     };
   }
 
   /**
-   * Menelusuri objek __NEXT_DATA__ untuk mencari field konten artikel HTML/teks (khas IDN Times)
-   */
-  function huntNextDataArticle(rootObj) {
-    let bestTitle = "";
-    let htmlChunks = [];
-
-    function walk(node, depth) {
-      if (!node || depth > 9) return;
-      if (Array.isArray(node)) {
-        node.forEach((child) => walk(child, depth + 1));
-        return;
-      }
-      if (typeof node === "object") {
-        if (
-          !bestTitle &&
-          typeof node.title === "string" &&
-          node.title.length > 20 &&
-          (node.slug || node.content || node.article || node.excerpt || node.published_at)
-        ) {
-          bestTitle = node.title.trim();
-        }
-        for (const key of Object.keys(node)) {
-          const val = node[key];
-          if (
-            typeof val === "string" &&
-            /content|body|description|text/i.test(key) &&
-            val.length > 140 &&
-            (/<p[\s>]/i.test(val) || val.split(/\s+/).length > 25)
-          ) {
-            htmlChunks.push(val);
-          } else if (typeof val === "object" && val !== null) {
-            walk(val, depth + 1);
-          }
-        }
-      }
-    }
-
-    walk(rootObj, 0);
-
-    const paragraphs = [];
-    if (htmlChunks.length > 0) {
-      const parser = new DOMParser();
-      htmlChunks.forEach((chunk) => {
-        if (/<[a-z][\s\S]*>/i.test(chunk)) {
-          const frag = parser.parseFromString(chunk, "text/html");
-          frag
-            .querySelectorAll("h2, h3, p, li")
-            .forEach((el) => {
-              const t = (el.textContent || "").replace(/\s+/g, " ").trim();
-              if (t.length >= 12) paragraphs.push(t);
-            });
-        } else {
-          chunk
-            .split(/\n+/)
-            .map((s) => s.trim())
-            .filter((s) => s.length >= 20)
-            .forEach((s) => paragraphs.push(s));
-        }
-      });
-    }
-
-    return { title: bestTitle, paragraphs };
-  }
-
-  /**
-   * Ekstraksi bersih dari elemen DOM <article> atau kontainer berita utama
-   */
-  function extractDomArticleParagraphs(doc, knownTitle) {
-    const clone = doc.cloneNode(true);
-    clone
-      .querySelectorAll(
-        "script, style, noscript, nav, header, footer, aside, form, iframe, svg, button, .baca-juga, .read-also, .related-articles, .ads, .advertisement, .tags, .share, .author-bio"
-      )
-      .forEach((el) => el.remove());
-
-    const selectors = [
-      "article.article-content-body",
-      ".article-content-body__item-content",
-      '[data-testid="article-content"]',
-      ".read__content",
-      ".detail__body-text",
-      ".txt-article",
-      "article",
-      "main"
-    ];
-
-    let container = null;
-    for (const sel of selectors) {
-      const found = clone.querySelector(sel);
-      if (found && (found.textContent || "").trim().length > 250) {
-        container = found;
-        break;
-      }
-    }
-    if (!container) container = clone.body;
-    if (!container) return [];
-
-    const blocks = [];
-    container.querySelectorAll("h2, h3, p, li").forEach((el) => {
-      const text = (el.textContent || "").replace(/\s+/g, " ").trim();
-      if (!text) return;
-      if (knownTitle && text.toLowerCase() === knownTitle.toLowerCase()) return;
-      const isSubhead = el.tagName === "H2" || el.tagName === "H3";
-      if (isSubhead && text.length >= 6 && text.length <= 160) {
-        blocks.push(text);
-      } else if (text.length >= 28) {
-        blocks.push(text);
-      }
-    });
-
-    return blocks;
-  }
-
-  /**
-   * Mem-parsing output Markdown dari Jina Reader (r.jina.ai) menjadi Judul + Badan Berita Bersih
+   * 2. PARSER PRESISI JINA READER MARKDOWN (Untuk GitHub Pages menembus Cloudflare)
    */
   function parseJinaReaderMarkdown(rawMd, sourceUrl) {
     const lines = rawMd.split(/\r?\n/);
     let title = "";
-    const contentLines = [];
-    let startedContent = false;
+    const blocks = [];
+    const isIdn = isIdnTimesUrl(sourceUrl);
+    let startedBody = !isIdn;
 
     for (const raw of lines) {
       const line = raw.trim();
       if (!line) continue;
 
       if (line.startsWith("Title:")) {
-        title = line
-          .replace(/^Title:\s*/i, "")
-          .replace(/\s*[\|\-]\s*IDN Times.*$/i, "")
+        title = normalizeSpaces(line.slice(6))
+          .replace(/\s*[\|\-]\s*IDN\s*Times.*$/i, "")
           .trim();
         continue;
       }
-      if (
-        line.startsWith("URL Source:") ||
-        line.startsWith("Published Time:") ||
-        line.startsWith("Markdown Content:")
-      ) {
-        if (line.startsWith("Markdown Content:")) startedContent = true;
+      if (/^(URL Source|Published Time|Markdown Content):/i.test(line)) {
         continue;
       }
 
-      // Lewati menu navigasi pendek sebelum isi artikel dimulai
-      if (!startedContent && line.startsWith("* [")) continue;
-
-      // Bersihkan format markdown link [teks](url) -> teks
-      let cleaned = line
-        .replace(/!\[[^\]]*\]\([^)]+\)/g, "")
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-        .replace(/^#{1,4}\s*/, "")
-        .trim();
-
-      if (!cleaned) continue;
-      if (title && cleaned.toLowerCase() === title.toLowerCase()) {
-        startedContent = true;
+      // Buang baris gambar atau kartu link kosong/bergambar seperti "* [](https://...)" dan "* [![Image...](...)](...)"
+      if (
+        /^!?\[!\[/.test(line) ||
+        /^\*\s*\[!\[/.test(line) ||
+        /^\*\s*\[\]\(/.test(line) ||
+        /^\[\]\(/.test(line) ||
+        /^!\[[^\]]*\]\([^)]+\)\s*$/.test(line)
+      ) {
         continue;
       }
-      // Hanya ambil kalimat bermakna atau subjudul bernomor (seperti "1. Aturan kapasitas...")
-      if (
-        cleaned.length >= 35 ||
-        /^\d+\.\s+\S+/.test(cleaned)
-      ) {
-        startedContent = true;
-        contentLines.push(cleaned);
+
+      const cleanedNoImg = line.replace(/!\[[^\]]*\]\([^)]+\)/g, "");
+      const linkMatches = Array.from(
+        cleanedNoImg.matchAll(/\[([^\]]*)\]\((https?:\/\/[^)]+)\)/g)
+      );
+      const linkedChars = linkMatches.reduce(
+        (s, m) => s + normalizeSpaces(m[1]).length,
+        0
+      );
+
+      // Bersihkan markdown: ubah link inline jadi teks polos, hapus heading listicle "1. ## 1. Judul" -> "1. Judul", dan hapus _italik_ / **bold**
+      let plain = cleanedNoImg
+        .replace(/\[([^\]]*)\]\([^)]+\)/g, "$1")
+        .replace(/^\d+\.\s*#{1,6}\s*/, "")
+        .replace(/^#{1,6}\s*/, "")
+        .replace(/^\*\s+/, "")
+        .replace(/\*{1,3}/g, "")
+        .replace(/(^|\s)_([^_]+)_(?=\s|[.,!?;:]|$)/g, "$1$2");
+
+      plain = normalizeSpaces(plain);
+      if (!plain) continue;
+
+      // Untuk IDN Times: mulai HANYA saat bertemu paragraf dateline "<Kota>, IDN Times -"
+      if (!startedBody) {
+        if (/\bIDN\s*Times\b\s*[\-–—]/i.test(plain.slice(0, 90))) {
+          startedBody = true;
+        } else {
+          continue;
+        }
+      }
+
+      // Berhenti total begitu menyentuh footer artikel / Curated For You / Topics / Editorial Team / Community Writers notice
+      if (isEndOfArticleBoundary(plain)) {
+        break;
+      }
+
+      // Buang seluruh baris yang mayoritas (> 40%) teksnya hyperlink
+      const linkRatio = plain.length > 0 ? linkedChars / plain.length : 0;
+      if (linkRatio > 0.4) {
+        continue;
+      }
+
+      if (isJunkOrCaptionLine(plain, title)) {
+        continue;
+      }
+
+      const isSubheadPattern =
+        (/^\d+\.\s*#{1,6}\s+/.test(line) || /^#{2,4}\s+\d+\.\s+/.test(line)) ||
+        (/^\d+\.\s+\S+/.test(plain) &&
+          linkedChars === 0 &&
+          plain.length < 130 &&
+          !/[.!?]$/.test(plain));
+
+      if (isSubheadPattern) {
+        blocks.push({ type: "subhead", text: plain });
+      } else {
+        blocks.push({ type: "para", text: plain });
       }
     }
 
-    const finalParas = cleanParagraphs(contentLines);
-    if (finalParas.length === 0) {
-      throw new Error("Isi berita kosong dari pembaca URL.");
+    const cleanLines = cleanAndDeduplicate(blocks, title);
+    if (cleanLines.length === 0) {
+      throw new Error("Isi berita tidak ditemukan pada link tersebut.");
     }
 
     return {
-      title: title || finalParas[0],
-      body: finalParas.join("\n\n"),
+      title: title || cleanLines[0],
+      body: cleanLines.join("\n\n"),
       url: sourceUrl
     };
   }
 
-  /**
-   * Fungsi Utama: Mengambil Judul & Badan Berita dari URL dengan 4 Lapisan Fallback Otomatis
-   */
+  function parseGenericNewsHtml(doc, sourceUrl) {
+    const h1 = doc.querySelector("h1");
+    const og = doc.querySelector('meta[property="og:title"]');
+    const title =
+      (h1 && normalizeSpaces(h1.textContent)) ||
+      (og && normalizeSpaces(og.getAttribute("content"))) ||
+      "Judul Berita";
+
+    const cleanDoc = doc.cloneNode(true);
+    cleanDoc
+      .querySelectorAll(
+        "script, style, noscript, nav, header, footer, aside, form, iframe, svg, button, figure, figcaption, picture, video, .baca-juga, .read-also, .related, .ads, .advertisement, .tags, .share, .author"
+      )
+      .forEach((el) => el.remove());
+
+    const container =
+      cleanDoc.querySelector(
+        '[itemprop="articleBody"], .read__content, .detail__body-text, .txt-article, article'
+      ) || cleanDoc.body;
+
+    const blocks = [];
+    if (container) {
+      for (const el of Array.from(container.querySelectorAll("p"))) {
+        const txt = normalizeSpaces(el.textContent);
+        if (!txt) continue;
+        if (isEndOfArticleBoundary(txt)) break;
+        const linkChars = Array.from(el.querySelectorAll("a")).reduce(
+          (sum, a) => sum + normalizeSpaces(a.textContent).length,
+          0
+        );
+        if (txt.length > 0 && linkChars / txt.length > 0.4) continue;
+        blocks.push({ type: "para", text: txt });
+      }
+    }
+
+    const cleanLines = cleanAndDeduplicate(blocks, title);
+    return {
+      title,
+      body: cleanLines.join("\n\n"),
+      url: sourceUrl
+    };
+  }
+
+  function parseArticleFromHtml(htmlString, sourceUrl) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(htmlString, "text/html");
+    if (isIdnTimesUrl(sourceUrl)) {
+      return parseIdnTimesHtml(doc, sourceUrl);
+    }
+    return parseGenericNewsHtml(doc, sourceUrl);
+  }
+
   async function extractArticleFromUrl(rawUrl) {
     const targetUrl = normalizeNewsUrl(rawUrl);
-    const errors = [];
 
-    // LAPIS 0: Bila berjalan lewat Jalankan_Studio.bat (server.py lokal), panggil endpoint langsung bebas CORS
+    // 1. Server Lokal Python (bila dibuka lewat shortcut Desktop http://127.0.0.1:8765)
     if (
       window.location.protocol.startsWith("http") &&
       (window.location.hostname === "127.0.0.1" ||
@@ -366,17 +356,15 @@
           const data = await localResp.json();
           if (data && data.html) {
             const parsed = parseArticleFromHtml(data.html, targetUrl);
-            if (parsed.body && parsed.body.length > 150) {
+            if (parsed.body && parsed.body.length > 80) {
               return formatSingleBoxArticle(parsed);
             }
           }
         }
-      } catch (e) {
-        errors.push("LocalServer: " + e.message);
-      }
+      } catch (_) {}
     }
 
-    // LAPIS 1: Jina Reader (CORS aktif, sangat andal untuk situs berita Next.js seperti IDN Times)
+    // 2. Di GitHub Pages: Jina Reader (Cepat & Menembus Cloudflare)
     try {
       const jinaResp = await fetch(`https://r.jina.ai/${targetUrl}`, {
         headers: { Accept: "text/plain" }
@@ -384,85 +372,63 @@
       if (jinaResp.ok) {
         const mdText = await jinaResp.text();
         const parsed = parseJinaReaderMarkdown(mdText, targetUrl);
-        if (parsed.body && parsed.body.length > 150) {
+        if (parsed.body && parsed.body.length > 80) {
           return formatSingleBoxArticle(parsed);
         }
       }
-    } catch (e) {
-      errors.push("JinaReader: " + e.message);
-    }
+    } catch (_) {}
 
-    // LAPIS 2: AllOrigins Raw HTML Proxy -> JSON-LD + __NEXT_DATA__ + <article> DOM Parser
-    try {
-      const aoResp = await fetch(
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`
-      );
-      if (aoResp.ok) {
-        const htmlText = await aoResp.text();
-        const parsed = parseArticleFromHtml(htmlText, targetUrl);
-        if (parsed.body && parsed.body.length > 150) {
-          return formatSingleBoxArticle(parsed);
-        }
+    // 3. Fallback Proxy HTML untuk situs berita selain IDN Times
+    const htmlProxies = [
+      async () => {
+        const r = await fetch(
+          `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`
+        );
+        if (!r.ok) return null;
+        const d = await r.json();
+        return d && d.contents ? d.contents : null;
+      },
+      async () => {
+        const r = await fetch(
+          `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(
+            targetUrl
+          )}`
+        );
+        return r.ok ? await r.text() : null;
       }
-    } catch (e) {
-      errors.push("AllOrigins: " + e.message);
-    }
+    ];
 
-    // LAPIS 2B: AllOrigins JSON Wrapper (Sangat stabil untuk GitHub Pages HTTPS)
-    try {
-      const aoJsonResp = await fetch(
-        `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`
-      );
-      if (aoJsonResp.ok) {
-        const aoData = await aoJsonResp.json();
-        if (aoData && aoData.contents) {
-          const parsed = parseArticleFromHtml(aoData.contents, targetUrl);
-          if (parsed.body && parsed.body.length > 150) {
+    for (const fetchHtml of htmlProxies) {
+      try {
+        const htmlText = await fetchHtml();
+        if (htmlText && htmlText.length > 500) {
+          const parsed = parseArticleFromHtml(htmlText, targetUrl);
+          if (parsed.body && parsed.body.length > 80) {
             return formatSingleBoxArticle(parsed);
           }
         }
-      }
-    } catch (e) {
-      errors.push("AllOriginsGet: " + e.message);
-    }
-
-    // LAPIS 3: CodeTabs Proxy -> HTML Parser
-    try {
-      const ctResp = await fetch(
-        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(
-          targetUrl
-        )}`
-      );
-      if (ctResp.ok) {
-        const htmlText = await ctResp.text();
-        const parsed = parseArticleFromHtml(htmlText, targetUrl);
-        if (parsed.body && parsed.body.length > 150) {
-          return formatSingleBoxArticle(parsed);
-        }
-      }
-    } catch (e) {
-      errors.push("CodeTabs: " + e.message);
+      } catch (_) {}
     }
 
     throw new Error(
-      "Gagal menarik isi link secara otomatis (diblokir proteksi situs/koneksi). Anda dapat membuka link tersebut lalu salin-tempel teksnya langsung ke kotak artikel."
+      "Gagal menarik berita secara otomatis. Silakan salin judul dan isi berita langsung ke kotak artikel."
     );
   }
 
   function formatSingleBoxArticle(parsed) {
-    const cleanTitle = (parsed.title || "").trim();
-    const cleanBody = (parsed.body || "").trim();
-    const combined = cleanTitle ? `${cleanTitle}\n\n${cleanBody}` : cleanBody;
+    const cleanTitle = normalizeSpaces(parsed.title);
+    const cleanBody = String(parsed.body || "").trim();
     return {
       title: cleanTitle,
       body: cleanBody,
-      combinedText: combined
+      combinedText: cleanTitle ? `${cleanTitle}\n\n${cleanBody}` : cleanBody
     };
   }
 
   window.ExplainerUrlExtractor = {
     normalizeNewsUrl,
     extractArticleFromUrl,
-    parseArticleFromHtml
+    parseArticleFromHtml,
+    parseJinaReaderMarkdown
   };
 })();
