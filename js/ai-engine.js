@@ -142,6 +142,9 @@
     const reporterLine = reporters.length
       ? `Reporter: ${reporters.join(", ")}`
       : "Reporter:";
+    const editorLine = reporters.length
+      ? `Video Editor: ${reporters.join(", ")}`
+      : "Video Editor:";
 
     let bodyPart = raw;
     let hashtagPart = "";
@@ -153,7 +156,7 @@
 
     const creditBlock = [
       reporterLine,
-      "Video Editor:",
+      editorLine,
       "",
       "Artikel IDN Times sekarang bisa dibaca di IDN App, lho, download sekarang di Google Play Store & App Store!",
       "Temukan info TERBARU lainnya: @IDNTimes @IDNTimes.Korea @IDNTimes.Community @IDNTimes.Hype @Duniaku_com @Popbela_com @Popbela.Beauty @Popmama_com @Yummy.idn"
