@@ -125,6 +125,34 @@
     return out;
   }
 
+  function extractAuthorFromJsonLd(doc) {
+    let authorName = "";
+    doc.querySelectorAll('script[type="application/ld+json"]').forEach((sc) => {
+      if (authorName) return;
+      try {
+        const parsed = JSON.parse(sc.textContent || "{}");
+        const items = Array.isArray(parsed)
+          ? parsed
+          : parsed["@graph"] && Array.isArray(parsed["@graph"])
+          ? parsed["@graph"]
+          : [parsed];
+        for (const it of items) {
+          if (/Article|NewsArticle|ReportageNewsArticle/i.test(String(it["@type"] || ""))) {
+            const auth = Array.isArray(it.author) ? it.author[0] : it.author;
+            if (auth && typeof auth === "object" && auth.name) {
+              authorName = normalizeSpaces(auth.name);
+              break;
+            } else if (typeof auth === "string" && auth.trim()) {
+              authorName = normalizeSpaces(auth);
+              break;
+            }
+          }
+        }
+      } catch (_) {}
+    });
+    return authorName;
+  }
+
   /**
    * 1. PARSER HTML ASLI IDN TIMES
    */
@@ -137,6 +165,19 @@
           .replace(/\s*[\|\-]\s*IDN\s*Times.*$/i, "")
           .trim()
       : "";
+
+    // Ambil nama reporter (area kotak hijau di bawah tanggal tayang)
+    const authorEl = doc.querySelector(
+      '[data-testid="author-article-1"], [data-testid^="author-article"], address a[href*="/author/"]'
+    );
+    const metaAuthor = doc.querySelector(
+      'meta[name="author"], meta[name="content_creator_fullname"]'
+    );
+    const author =
+      (authorEl && normalizeSpaces(authorEl.textContent)) ||
+      (metaAuthor && normalizeSpaces(metaAuthor.getAttribute("content"))) ||
+      extractAuthorFromJsonLd(doc) ||
+      "";
 
     const collected = [];
     const exactNodes = doc.querySelectorAll(
@@ -177,6 +218,7 @@
     return {
       title: title || "Judul Berita",
       body: cleanLines.join("\n\n"),
+      author,
       url: sourceUrl
     };
   }
@@ -187,6 +229,7 @@
   function parseJinaReaderMarkdown(rawMd, sourceUrl) {
     const lines = rawMd.split(/\r?\n/);
     let title = "";
+    let author = "";
     const blocks = [];
     const isIdn = isIdnTimesUrl(sourceUrl);
     let startedBody = !isIdn;
@@ -203,6 +246,17 @@
       }
       if (/^(URL Source|Published Time|Markdown Content):/i.test(line)) {
         continue;
+      }
+
+      // Tangkap nama reporter tepat di header artikel sebelum isi berita dimulai: "[Nama Reporter](https://www.idntimes.com/author/...)"
+      if (!startedBody && !author) {
+        const authMatch = line.match(
+          /^\[([^\]]+)\]\(https?:\/\/[^)]*idntimes\.com\/author\/[^)]+\)/i
+        );
+        if (authMatch && authMatch[1]) {
+          author = normalizeSpaces(authMatch[1]);
+          continue;
+        }
       }
 
       // Buang baris gambar atau kartu link kosong/bergambar seperti "* [](https://...)" dan "* [![Image...](...)](...)"
@@ -283,6 +337,7 @@
     return {
       title: title || cleanLines[0],
       body: cleanLines.join("\n\n"),
+      author,
       url: sourceUrl
     };
   }
@@ -322,10 +377,20 @@
       }
     }
 
+    const metaAuth = doc.querySelector('meta[name="author"], [rel="author"]');
+    const author =
+      (metaAuth &&
+        normalizeSpaces(
+          metaAuth.getAttribute("content") || metaAuth.textContent
+        )) ||
+      extractAuthorFromJsonLd(doc) ||
+      "";
+
     const cleanLines = cleanAndDeduplicate(blocks, title);
     return {
       title,
       body: cleanLines.join("\n\n"),
+      author,
       url: sourceUrl
     };
   }
@@ -418,9 +483,11 @@
   function formatSingleBoxArticle(parsed) {
     const cleanTitle = normalizeSpaces(parsed.title);
     const cleanBody = String(parsed.body || "").trim();
+    const cleanAuthor = normalizeSpaces(parsed.author || "");
     return {
       title: cleanTitle,
       body: cleanBody,
+      author: cleanAuthor,
       combinedText: cleanTitle ? `${cleanTitle}\n\n${cleanBody}` : cleanBody
     };
   }

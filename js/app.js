@@ -12,7 +12,7 @@
   const MAX_ARTICLES = 5;
 
   const state = {
-    articles: [{ url: "", rawText: "" }],
+    articles: [{ url: "", rawText: "", author: "" }],
     primaryChannel: "otomatis",
     format: "standar_65",
     productionStyle: "host_insert",
@@ -263,18 +263,22 @@
       }
     });
 
-    els.btnAddArticle.addEventListener("click", () => {
-      if (state.articles.length < MAX_ARTICLES) {
-        state.articles.push({ url: "", rawText: "" });
-        renderArticleSlots();
-      }
-    });
+    if (els.btnAddArticle) {
+      els.btnAddArticle.addEventListener("click", () => {
+        if (state.articles.length < MAX_ARTICLES) {
+          state.articles.push({ url: "", rawText: "", author: "" });
+          renderArticleSlots();
+        }
+      });
+    }
 
-    els.btnClearArticles.addEventListener("click", () => {
-      state.articles = [{ url: "", rawText: "" }];
-      renderArticleSlots();
-      showToast("Kotak artikel dikosongkan.");
-    });
+    if (els.btnClearArticles) {
+      els.btnClearArticles.addEventListener("click", () => {
+        state.articles = [{ url: "", rawText: "", author: "" }];
+        renderArticleSlots();
+        showToast("Kotak artikel dikosongkan.");
+      });
+    }
 
     els.selectPrimaryChannel.addEventListener("change", (e) => {
       state.primaryChannel = e.target.value;
@@ -367,8 +371,10 @@
     try {
       const extracted = await Extractor.extractArticleFromUrl(rawUrl);
       slot.rawText = extracted.combinedText;
+      slot.author = extracted.author || "";
       renderArticleSlots();
-      showToast(`Judul & isi berita berhasil ditarik ke Artikel ${idx + 1}!`);
+      const repNote = slot.author ? ` (Reporter: ${slot.author})` : "";
+      showToast(`Judul & isi berita${repNote} berhasil ditarik ke Artikel ${idx + 1}!`);
     } catch (err) {
       showToast(err.message || "Gagal menarik link berita.", true);
     } finally {
@@ -386,9 +392,9 @@
               a.rawText != null
                 ? a.rawText
                 : [a.title, a.content].filter(Boolean).join("\n\n");
-            return { url: a.url || "", rawText: combined };
+            return { url: a.url || "", rawText: combined, author: a.author || "" };
           })
-        : [{ url: "", rawText: "" }];
+        : [{ url: "", rawText: "", author: "" }];
 
     state.primaryChannel = cfg.primaryChannel || "otomatis";
     state.format = cfg.format && Rules.FORMATS[cfg.format] ? cfg.format : "standar_65";
@@ -483,7 +489,8 @@
     try {
       const config = collectValidConfig();
       const parsed = Engine.parseAndNormalizeOutput(
-        els.textareaPasteJsonResult.value
+        els.textareaPasteJsonResult.value,
+        config
       );
       closeModal("modalZeroApi");
       renderSheetOutput(parsed, true, config);

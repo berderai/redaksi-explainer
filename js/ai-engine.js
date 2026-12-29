@@ -74,7 +74,7 @@
     return DEFAULT_FREE_MODELS;
   }
 
-  function parseAndNormalizeOutput(rawText) {
+  function parseAndNormalizeOutput(rawText, config) {
     if (!rawText || typeof rawText !== "string") {
       throw new Error("Kotak Langkah 2 masih kosong. Tempel dulu jawaban JSON dari AI.");
     }
@@ -109,7 +109,7 @@
       );
     }
 
-    return normalizeResultShape(parsed);
+    return normalizeResultShape(parsed, config);
   }
 
   function cleanTitleOption(rawTitle) {
@@ -122,7 +122,49 @@
       .trim();
   }
 
-  function normalizeResultShape(data) {
+  function formatCaptionWithCredits(rawCaption, config) {
+    const raw = String(rawCaption || "").trim();
+    if (!raw) return "";
+
+    if (/Artikel IDN Times sekarang bisa dibaca di IDN App/i.test(raw)) {
+      return raw;
+    }
+
+    const reporters = [];
+    if (config && Array.isArray(config.articles)) {
+      config.articles.forEach((a) => {
+        const auth = String((a && a.author) || "").trim();
+        if (auth && !reporters.includes(auth)) {
+          reporters.push(auth);
+        }
+      });
+    }
+    const reporterLine = reporters.length
+      ? `Reporter: ${reporters.join(", ")}`
+      : "Reporter:";
+
+    let bodyPart = raw;
+    let hashtagPart = "";
+    const tagMatch = raw.match(/(?:\r?\n)+\s*(#[^\s#]+(?:\s+#[^\s#]+)*)\s*$/);
+    if (tagMatch && tagMatch.index !== undefined) {
+      bodyPart = raw.slice(0, tagMatch.index).trim();
+      hashtagPart = tagMatch[1].trim();
+    }
+
+    const creditBlock = [
+      reporterLine,
+      "Video Editor:",
+      "",
+      "Artikel IDN Times sekarang bisa dibaca di IDN App, lho, download sekarang di Google Play Store & App Store!",
+      "Temukan info TERBARU lainnya: @IDNTimes @IDNTimes.Korea @IDNTimes.Community @IDNTimes.Hype @Duniaku_com @Popbela_com @Popbela.Beauty @Popmama_com @Yummy.idn"
+    ].join("\n");
+
+    return hashtagPart
+      ? `${bodyPart}\n\n${creditBlock}\n\n${hashtagPart}`
+      : `${bodyPart}\n\n${creditBlock}`;
+  }
+
+  function normalizeResultShape(data, config) {
     const meta = data.meta || {};
     let rawSegments = Array.isArray(data.segments) ? data.segments : [];
 
@@ -171,10 +213,11 @@
       cleanedTitles.push(cleanTitleOption(meta.judulVideo));
     }
 
-    const captionText =
+    const rawCaptionText =
       data.caption ||
       (data.distributionPack && data.distributionPack.twoStageCaption) ||
       "";
+    const captionText = formatCaptionWithCredits(rawCaptionText, config);
 
     const out = {
       meta: {
@@ -247,7 +290,7 @@
         if (modelName !== preferredModel && window.ExplainerStorage) {
           window.ExplainerStorage.saveSettings({ apiKey, model: modelName });
         }
-        return parseAndNormalizeOutput(resultText);
+        return parseAndNormalizeOutput(resultText, config);
       } catch (err) {
         lastError = err;
         if (err && err.isInvalidKey) throw err;
@@ -267,7 +310,7 @@
             if (modelName !== preferredModel && window.ExplainerStorage) {
               window.ExplainerStorage.saveSettings({ apiKey, model: modelName });
             }
-            return parseAndNormalizeOutput(fallbackText);
+            return parseAndNormalizeOutput(fallbackText, config);
           } catch (innerErr) {
             lastError = innerErr;
           }
