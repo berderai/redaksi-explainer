@@ -355,8 +355,10 @@ TUGAS KONVERSI ARTIKEL SEKARANG
 ====================================================================
 ${userPrompt}
 
-FORMAT KELUARAN WAJIB:
-Balas HANYA dengan 1 blok JSON valid (lengkap dari segmen HOOK awal hingga CALL TO ACTION (CTA) akhir) mengikuti struktur persis berikut:
+FORMAT KELUARAN WAJIB (PENTING UNTUK CHATGPT / GEMINI):
+- WAJIB bungkus seluruh jawaban dalam 1 code block \`\`\`json ... \`\`\` tanpa kata pengantar atau penutup di luar code block.
+- Pastikan JSON 100% valid (gunakan \\n untuk baris baru di dalam string caption, JANGAN beri backslash \\ di akhir baris setelah tanda kutip, dan JANGAN ada koma menggantung sebelum } atau ]).
+- Isi lengkap dari segmen HOOK awal hingga CALL TO ACTION (CTA) akhir mengikuti struktur persis berikut:
 
 \`\`\`json
 ${exampleJson}

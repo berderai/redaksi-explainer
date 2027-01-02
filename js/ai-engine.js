@@ -74,6 +74,88 @@
     return DEFAULT_FREE_MODELS;
   }
 
+  function repairChatGptJsonText(text) {
+    let s = String(text || "").trim();
+    // Hapus trailing comma sebelum } atau ]
+    s = s.replace(/,\s*([}\]])/g, "$1");
+
+    // Scanner state-machine untuk memperbaiki backslash nyasar (mis. "#tag"\ ),
+    // markdown escape ilegal (\# \_ \*), dan newline mentah di dalam string JSON.
+    let out = "";
+    let inString = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (!inString) {
+        if (ch === "“" || ch === "”") {
+          out += '"';
+          inString = true;
+          continue;
+        }
+        if (ch === '"') {
+          inString = true;
+          out += ch;
+          continue;
+        }
+        // Buang backslash nyasar di luar string (sering muncul di ujung baris salinan ChatGPT seperti "\ )
+        if (ch === "\\") {
+          continue;
+        }
+        out += ch;
+      } else {
+        if (ch === "\\") {
+          const next = s[i + 1];
+          if (next === undefined) {
+            continue;
+          }
+          if (
+            next === '"' ||
+            next === "\\" ||
+            next === "/" ||
+            next === "b" ||
+            next === "f" ||
+            next === "n" ||
+            next === "r" ||
+            next === "t"
+          ) {
+            out += ch + next;
+            i += 1;
+            continue;
+          }
+          if (next === "u" && /^[0-9a-fA-F]{4}/.test(s.slice(i + 2, i + 6))) {
+            out += s.slice(i, i + 6);
+            i += 5;
+            continue;
+          }
+          if (next === "\r" || next === "\n") {
+            out += "\\n";
+            if (next === "\r" && s[i + 2] === "\n") i += 2;
+            else i += 1;
+            continue;
+          }
+          // Escape markdown non-JSON seperti \# \_ \* \- \( \)
+          out += next;
+          i += 1;
+          continue;
+        }
+        if (ch === '"') {
+          inString = false;
+          out += ch;
+          continue;
+        }
+        if (ch === "\n") {
+          out += "\\n";
+          continue;
+        }
+        if (ch === "\r") {
+          continue;
+        }
+        out += ch;
+      }
+    }
+
+    return out.replace(/,\s*([}\]])/g, "$1").trim();
+  }
+
   function parseAndNormalizeOutput(rawText, config) {
     if (!rawText || typeof rawText !== "string") {
       throw new Error("Kotak Langkah 2 masih kosong. Tempel dulu jawaban JSON dari AI.");
@@ -104,9 +186,14 @@
     try {
       parsed = JSON.parse(cleaned);
     } catch (_) {
-      throw new Error(
-        "Format JSON tidak valid atau terpotong. Pastikan menyalin utuh dari '{' sampai '}'."
-      );
+      try {
+        const repaired = repairChatGptJsonText(cleaned);
+        parsed = JSON.parse(repaired);
+      } catch (err2) {
+        throw new Error(
+          "Format JSON tidak valid atau terpotong. Di ChatGPT, klik tombol 'Copy code' di pojok blok JSON lalu tempel dari '{' sampai '}'."
+        );
+      }
     }
 
     return normalizeResultShape(parsed, config);
